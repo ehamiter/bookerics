@@ -492,31 +492,183 @@ async def update_main_rss_feed() -> None:
     await create_feed(tag=None, bookmarks=all_bookmarks, publish=True)
 
 
-# index.html displays the RSS feed with an XSL transformation. It never changes
-# between publishes, so it is only uploaded when its content actually differs.
+# index.html renders the RSS feed client-side with plain DOM APIs (no XSLT, which
+# Chrome no longer supports). It never changes between publishes, so it is only
+# uploaded when its content actually differs.
 INDEX_HTML = """<!DOCTYPE html>
 <html lang="en">
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <title>bookerics</title>
+    <link rel="alternate" type="application/rss+xml" title="bookerics" href="/feeds/rss.xml">
+    <style>
+      body {
+        text-rendering: optimizeLegibility;
+        -webkit-font-smoothing: antialiased;
+        -moz-osx-font-smoothing: grayscale;
+        margin: 0;
+        color: rgba(0,0,0,.86);
+        font: 16px/1.42 -apple-system, BlinkMacSystemFont, Helvetica Neue, PingFang SC, Hiragino Sans GB, Droid Sans Fallback, Microsoft YaHei, sans-serif;
+      }
+      img { max-width: 100%; }
+      .inner { max-width: 800px; margin: 0 auto; padding: 0 20px; box-sizing: border-box; }
+      .head { padding-top: 40px; padding-bottom: 40px; }
+      .head_logo { float: left; width: 120px; height: 120px; margin-right: 20px; }
+      .head_main { overflow: hidden; }
+      .head h1 { font-size: 36px; font-weight: 400; margin: 0; color: #000; }
+      .head p { margin: 0 0 10px; font-size: 18px; font-weight: 300; color: #9ea0a6; }
+      .head code { font-size: 11px; word-break: break-all; line-height: 1.2; }
+      .item_meta { font-size: 14px; color: #9ea0a6; }
+      .item a { color: rgba(0,0,0,.98); text-decoration: none; }
+      .item > h2 { margin: 0; }
+      .bookerics-foot { border-top: 1px solid rgba(0,0,0,.04); padding: 10px 20px; }
+      .bookerics-foot .title {
+        text-decoration: none; text-transform: uppercase; font-size: 16px;
+        font-weight: 900; color: rgba(0,0,0,.2); letter-spacing: .02em; margin-right: 1em;
+      }
+      div.item.inner {
+        background-color: #ffffff11;
+        padding: 20px;
+        margin: 20px auto;
+        border: 1px solid #e0e0e0;
+        box-shadow: 0 4px 8px rgba(0, 0, 0, 0.1), 0 2px 4px rgba(0, 0, 0, 0.06);
+        border-radius: 8px;
+        transition: transform 0.2s ease-in-out, box-shadow 0.2s ease-in-out;
+        overflow: hidden;
+      }
+      div.item.inner:hover {
+        transform: translateY(-5px);
+        box-shadow: 0 8px 16px rgba(0, 0, 0, 0.2), 0 4px 8px rgba(0, 0, 0, 0.1);
+      }
+      div.item.inner img.item {
+        width: 100%;
+        max-width: 715px;
+        height: auto;
+        border-radius: 6px;
+        margin: 15px auto;
+        box-shadow: 0 2px 6px rgba(0, 0, 0, 0.1);
+        display: block;
+      }
+      div.item.inner .tag {
+        display: inline-block;
+        background-color: #2b2b2b;
+        color: #e0e0e0;
+        padding: 2px 6px;
+        border-radius: 4px;
+        margin-right: 4px;
+        margin-bottom: .5em;
+        line-height: 1.5em;
+        font-family: monospace;
+        border: 1px solid #000;
+        text-transform: lowercase;
+        letter-spacing: 0.5px;
+        box-shadow: -1px 1px 2px rgba(0, 0, 0, 0.5);
+      }
+      .status { color: #9ea0a6; padding: 40px 20px; }
+    </style>
 </head>
 <body>
-    <div id="out"></div>
+    <div id="out"><p class="status inner">loading&hellip;</p></div>
     <script>
-    (async function () {
-      const [xmlRes, xslRes] = await Promise.all([
-        fetch('/feeds/rss.xml', {credentials:'include'}),
-        fetch('/feeds/rss.xsl', {credentials:'include'})
-      ]);
-      const parser = new DOMParser();
-      const xml = parser.parseFromString(await xmlRes.text(), 'application/xml');
-      const xsl = parser.parseFromString(await xslRes.text(), 'application/xml');
+    // Renders /feeds/rss.xml with plain DOM APIs. This used to go through
+    // XSLTProcessor, which Chrome has removed.
+    (function () {
+      var BOOKERICS_NS = 'https://bookerics.com/rss';
 
-      const proc = new XSLTProcessor();
-      proc.importStylesheet(xsl);
-      const frag = proc.transformToFragment(xml, document);
-      document.getElementById('out').appendChild(frag);
+      function el(tag, attrs, children) {
+        var node = document.createElement(tag);
+        Object.keys(attrs || {}).forEach(function (k) { node.setAttribute(k, attrs[k]); });
+        (children || []).forEach(function (c) {
+          if (c == null) return;
+          node.appendChild(typeof c === 'string' ? document.createTextNode(c) : c);
+        });
+        return node;
+      }
+
+      function childText(parent, name) {
+        for (var i = 0; i < parent.children.length; i++) {
+          if (parent.children[i].localName === name && !parent.children[i].namespaceURI) {
+            return parent.children[i].textContent.trim();
+          }
+        }
+        return '';
+      }
+
+      function childrenNamed(parent, name) {
+        return Array.prototype.filter.call(parent.children, function (c) {
+          return c.localName === name && !c.namespaceURI;
+        });
+      }
+
+      function render(xml) {
+        var channel = xml.querySelector('rss > channel');
+        if (!channel) throw new Error('No <channel> in feed');
+
+        var out = document.createDocumentFragment();
+        var title = childText(channel, 'title');
+        if (title) document.title = title;
+
+        var head = el('div', { 'class': 'head inner' });
+        var image = childrenNamed(channel, 'image')[0];
+        if (image) {
+          head.appendChild(el('a', { 'class': 'head_logo', href: childText(image, 'link') }, [
+            el('img', { src: childText(image, 'url'), title: title })
+          ]));
+        }
+        head.appendChild(el('div', { 'class': 'head_main' }, [
+          el('h1', {}, [title]),
+          el('p', {}, [childText(channel, 'description')]),
+          el('p', {}, [el('small', {}, [el('code', {}, [childText(channel, 'link') + '/feeds/rss.xml'])])])
+        ]));
+        out.appendChild(head);
+
+        childrenNamed(channel, 'item').forEach(function (item) {
+          var humanDate = item.getElementsByTagNameNS(BOOKERICS_NS, 'humanDate')[0];
+          var enclosure = childrenNamed(item, 'enclosure')[0];
+          var encUrl = enclosure && enclosure.getAttribute('url');
+          var tags = childrenNamed(item, 'category').map(function (c) {
+            return el('span', { 'class': 'tag' }, [c.textContent.trim()]);
+          });
+
+          out.appendChild(el('div', { 'class': 'item inner' }, [
+            el('div', { 'class': 'item_meta' }, [
+              el('span', {}, [humanDate ? humanDate.textContent.trim() : childText(item, 'pubDate')])
+            ]),
+            el('h2', {}, [
+              el('a', { target: '_blank', rel: 'noopener', href: childText(item, 'link') }, [childText(item, 'title')])
+            ]),
+            el('p', {}, [childText(item, 'description')]),
+            encUrl ? el('img', { 'class': 'item', src: encUrl, loading: 'lazy', alt: '' }) : null,
+            tags.length ? el('p', {}, [el('small', {}, tags)]) : null
+          ]));
+        });
+
+        out.appendChild(el('div', { 'class': 'bookerics-foot' }, [
+          el('a', { 'class': 'title', href: 'https://bookerics.com' }, ['bookerics'])
+        ]));
+        return out;
+      }
+
+      var target = document.getElementById('out');
+      fetch('/feeds/rss.xml', { credentials: 'include', cache: 'no-cache' })
+        .then(function (res) {
+          if (!res.ok) throw new Error('HTTP ' + res.status + ' loading feed');
+          return res.text();
+        })
+        .then(function (text) {
+          var xml = new DOMParser().parseFromString(text, 'application/xml');
+          var err = xml.getElementsByTagName('parsererror')[0];
+          if (err) throw new Error('Feed XML did not parse: ' + err.textContent);
+          var frag = render(xml);
+          target.textContent = '';
+          target.appendChild(frag);
+        })
+        .catch(function (e) {
+          console.error(e);
+          target.textContent = '';
+          target.appendChild(el('p', { 'class': 'status inner' }, ['Could not load feed: ' + e.message]));
+        });
     })();
     </script>
 </body>
