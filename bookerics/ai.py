@@ -37,8 +37,10 @@ Only return the JSON object. Do not add any extra commentary."""
             {"role": "user", "content": json.dumps(bookmark)},
         ],
         response_format={"type": "json_object"},
-        extra_body={"reasoning": {"enabled": False}},
+        extra_body={"reasoning": {"effort": "low", "exclude": True}},
     )
+
+    logger.info(f"🧮 Token usage: {completion.usage}")
 
     tags_and_description = completion.choices[0].message.content
     if tags_and_description is None:
