@@ -24,11 +24,11 @@ Title: {bookmark["title"]}
 URL: {bookmark["url"]}
 Metadata Description: {bookmark["description"]}
 
-Your output should be a Python dictionary with the following keys:
+Your output must be a JSON object with the following keys:
 - "description": a sentence or two summarizing the content
 - "tags": a list of 3-4 simple, plural-form tags. Use ["like","this"] format. Avoid hyphens and keep them relevant.
 
-Only return the dictionary. Do not add any extra commentary."""
+Only return the JSON object. Do not add any extra commentary."""
 
     completion = await client.chat.completions.create(
         model=TAG_GPT_MODEL,
@@ -36,6 +36,7 @@ Only return the dictionary. Do not add any extra commentary."""
             {"role": "system", "content": prompt},
             {"role": "user", "content": json.dumps(bookmark)},
         ],
+        response_format={"type": "json_object"},
     )
 
     tags_and_description = completion.choices[0].message.content
