@@ -37,6 +37,7 @@ Only return the JSON object. Do not add any extra commentary."""
             {"role": "user", "content": json.dumps(bookmark)},
         ],
         response_format={"type": "json_object"},
+        extra_body={"reasoning": {"enabled": False}},
     )
 
     tags_and_description = completion.choices[0].message.content

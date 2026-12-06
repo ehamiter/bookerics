@@ -41,7 +41,7 @@ GIPHY_API_KEY = os.getenv("GIPHY_API_KEY")
 ## OpenRouter
 BOOKERICS_OPENROUTER_KEY = os.getenv("BOOKERICS_OPENROUTER_KEY")
 OPENROUTER_BASE_URL = "https://openrouter.ai/api/v1"
-TAG_GPT_MODEL = "google/gemini-2.5-flash-lite"
+TAG_GPT_MODEL = "z-ai/glm-5.3-flash"
 
 # Define the feeds directory relative to the project root
 FEEDS_DIR = os.path.join(os.path.dirname(os.path.dirname(__file__)), "feeds")
